@@ -1,0 +1,67 @@
+name: Build iPhone app
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use the newest Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build the app (unsigned; Sideloadly signs it with your Apple ID)
+        run: |
+          set -o pipefail
+          xcodebuild build -quiet \
+            -project CarLyrics.xcodeproj \
+            -scheme CarLyrics \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+
+      - name: Package CarLyrics.ipa
+        run: |
+          set -euo pipefail
+          APP=build/Build/Products/Release-iphoneos/CarLyrics.app
+          PREFIX=$(grep -E '^[[:space:]]*BUNDLE_ID_PREFIX:' project.yml | head -1 | awk '{print $2}')
+          for f in CarLyrics/CarLyrics.entitlements CarLyricsWidget/CarLyricsWidget.entitlements; do
+            sed "s/\$(BUNDLE_ID_PREFIX)/${PREFIX}/g" "$f" > "$RUNNER_TEMP/$(basename "$f")"
+          done
+          codesign --force --sign - --entitlements "$RUNNER_TEMP/CarLyricsWidget.entitlements" "$APP/PlugIns/CarLyricsWidget.appex"
+          codesign --force --sign - --entitlements "$RUNNER_TEMP/CarLyrics.entitlements" "$APP"
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry CarLyrics.ipa Payload
+          ls -lh CarLyrics.ipa
+
+      - name: Upload CarLyrics.ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: CarLyrics-ipa
+          path: CarLyrics.ipa
+
+      - name: Run unit tests
+        run: |
+          set -o pipefail
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')))")
+          xcodebuild test -quiet \
+            -project CarLyrics.xcodeproj \
+            -scheme CarLyrics \
+            -destination "id=$UDID" \
+            -derivedDataPath build-tests \
+            CODE_SIGNING_ALLOWED=NO
