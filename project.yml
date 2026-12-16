@@ -9,7 +9,7 @@ options:
 settings:
   base:
     # >>> Change this to something unique to you, e.g. com.jordansmith <<<
-    BUNDLE_ID_PREFIX: com.yourname
+    BUNDLE_ID_PREFIX: com.Karitman
     # >>> Optional: paste your Apple Team ID here (or pick your team in Xcode) <<<
     DEVELOPMENT_TEAM: ""
     CODE_SIGN_STYLE: Automatic
