@@ -48,7 +48,7 @@ enum LRCParser {
 
     /// Parses "mm:ss", "mm:ss.xx", "mm:ss.xxx" or "mm:ss:xx". Returns nil for anything else.
     static func parseTimestamp<S: StringProtocol>(_ tag: S) -> TimeInterval? {
-        let parts = tag.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
+        let parts = String(tag).split(separator: ":", omittingEmptySubsequences: false).map(String.init)
         guard parts.count == 2 || parts.count == 3,
               !parts[0].isEmpty, parts[0].allSatisfy({ $0.isASCII && $0.isNumber }),
               let minutes = Int(parts[0]) else { return nil }
