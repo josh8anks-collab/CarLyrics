@@ -47,14 +47,42 @@ enum SharedLyricsStore {
     static let widgetKind = "CarLyricsWidget"
     private static let key = "widgetSnapshot"
 
-    static var appGroupID: String? {
-        Bundle.main.object(forInfoDictionaryKey: "CarLyricsAppGroup") as? String
-    }
+    /// The App Group this install can actually use. Sideloading tools often rename the group
+    /// (e.g. add your Team ID), so we read the real name from the app's own provisioning profile
+    /// and fall back to the name in Info.plist.
+    static let appGroupID: String? = resolveAppGroupID()
 
     private static var defaults: UserDefaults? {
-        guard let id = appGroupID,
-              FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: id) != nil else { return nil }
+        guard let id = appGroupID else { return nil }
         return UserDefaults(suiteName: id)
+    }
+
+    private static func resolveAppGroupID() -> String? {
+        var candidates = groupsFromEmbeddedProfile()
+        if let declared = Bundle.main.object(forInfoDictionaryKey: "CarLyricsAppGroup") as? String {
+            candidates.append(declared)
+        }
+        // Prefer our own group if several are listed, so the app and widget pick the same one.
+        let ordered = candidates.filter { $0.lowercased().contains("carlyrics") } + candidates.sorted()
+        for id in ordered where FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: id) != nil {
+            return id
+        }
+        return nil
+    }
+
+    /// Reads "com.apple.security.application-groups" from embedded.mobileprovision.
+    private static func groupsFromEmbeddedProfile() -> [String] {
+        guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+              let data = try? Data(contentsOf: url),
+              let text = String(data: data, encoding: .isoLatin1),
+              let start = text.range(of: "<?xml"),
+              let end = text.range(of: "</plist>", range: start.upperBound..<text.endIndex),
+              let plistData = String(text[start.lowerBound..<end.upperBound]).data(using: .isoLatin1),
+              let plist = try? PropertyListSerialization.propertyList(from: plistData, format: nil) as? [String: Any],
+              let entitlements = plist["Entitlements"] as? [String: Any],
+              let groups = entitlements["com.apple.security.application-groups"] as? [String]
+        else { return [] }
+        return groups
     }
 
     /// False when the app was installed without the App Group (some free sideloading setups).
