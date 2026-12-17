@@ -50,6 +50,10 @@ struct LyricsTimelineProvider: TimelineProvider {
 
     static func entries(for snapshot: WidgetLyricsSnapshot?, from now: Date) -> [LyricsEntry] {
         guard let snapshot else {
+                        if !SharedLyricsStore.isAvailable {
+                return [LyricsEntry(date: now, current: "Widget not linked", next: "Use Car Mode in the app",
+                                    title: "CarLyrics", artist: "", isPaused: false)]
+            }
             return [LyricsEntry(date: now, current: "Open CarLyrics", next: "and play something on Spotify",
                                 title: "CarLyrics", artist: "", isPaused: false)]
         }
